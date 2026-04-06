@@ -1392,6 +1392,17 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetRoutingLoadPointsList
     g_loadRouteHandler = nullptr;
 }
 
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeSetBicycleRoutingProfile(JNIEnv *, jclass,
+                                                                                       jfloat surfacePreference,
+                                                                                       jfloat climbDifficulty)
+{
+  routing::BicycleRoutingProfile profile;
+  profile.SetSurfacePreference(surfacePreference);
+  profile.SetClimbDifficulty(climbDifficulty);
+  profile.SetProfileType(routing::BicycleProfileType::Custom);
+  routing::BicycleRoutingProfile::SaveToSettings(profile);
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeDeactivatePopup(JNIEnv * env, jclass)
 {
   return g_framework->DeactivatePopup();

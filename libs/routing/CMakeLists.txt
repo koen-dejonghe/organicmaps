@@ -11,6 +11,8 @@ set(SRC
   base/astar_vertex_data.hpp
   base/astar_weight.hpp
   base/bfs.hpp
+  bicycle_routing_profile.cpp
+  bicycle_routing_profile.hpp
   base/followed_polyline.cpp
   base/followed_polyline.hpp
   base/routing_result.hpp

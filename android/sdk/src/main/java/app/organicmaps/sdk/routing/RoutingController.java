@@ -175,7 +175,18 @@ public class RoutingController
 
   private boolean isDrivingOptionsBuildError()
   {
-    return mLastResultCode != ResultCodes.NEED_MORE_MAPS && RoutingOptions.hasAnyOptions() && !isRulerRouterType();
+    if (isRulerRouterType())
+      return false;
+    // Show driving options button if:
+    // 1. There are routing options set, OR
+    // 2. The router type is Bicycle (has surface/climb options)
+    boolean hasOptions = RoutingOptions.hasAnyOptions() || isBicycleRouterType();
+    return mLastResultCode != ResultCodes.NEED_MORE_MAPS && hasOptions;
+  }
+
+  private boolean isBicycleRouterType()
+  {
+    return mLastRouterType == Router.Bicycle;
   }
 
   private void setState(State newState)

@@ -123,7 +123,8 @@ double GetPedestrianClimbPenalty(EdgeEstimator::Purpose purpose, double tangent,
   }
 }
 
-double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM)
+double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM,
+                              float climbDifficulty)
 {
   double constexpr kMinPenalty = 1.0;
   double const impact = tangent >= 0.0 ? 1.0 : 0.35;
@@ -157,6 +158,19 @@ double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, ge
     factor = 1 + slope * slope / 49;
   else
     factor = 10.0;
+
+  // Apply climb difficulty preference:
+  // - At climbDifficulty = 0.5 (default), use normal factor
+  // - At climbDifficulty < 0.5, increase penalty for steep climbs (prefer flat)
+  // - At climbDifficulty > 0.5, decrease penalty (allow steep)
+  if (slope > 0)
+  {
+    double const difficultyAdjustment = 1.0 + (0.5 - climbDifficulty) * 2.0;
+    factor = 1.0 + (factor - 1.0) * difficultyAdjustment;
+    // Clamp to reasonable bounds
+    factor = std::max(1.0, std::min(factor, 10.0));
+  }
+
   return factor;
 }
 
@@ -295,7 +309,68 @@ class BicycleEstimator final : public EdgeEstimator
 public:
   BicycleEstimator(double maxWeightSpeedKMpH, SpeedKMpH const & offroadSpeedKMpH)
     : EdgeEstimator(maxWeightSpeedKMpH, offroadSpeedKMpH)
+    , m_climbDifficulty(BicycleRoutingProfile::kDefaultClimbDifficulty)
+    , m_surfacePreference(BicycleRoutingProfile::kDefaultSurfacePreference)
   {}
+
+  BicycleEstimator(double maxWeightSpeedKMpH, SpeedKMpH const & offroadSpeedKMpH,
+                   BicycleRoutingProfile const & profile)
+    : EdgeEstimator(maxWeightSpeedKMpH, offroadSpeedKMpH)
+    , m_climbDifficulty(profile.GetClimbDifficulty())
+    , m_surfacePreference(profile.GetSurfacePreference())
+  {}
+
+  void SetClimbDifficulty(float difficulty)
+  {
+    m_climbDifficulty = difficulty;
+  }
+
+  float GetClimbDifficulty() const
+  {
+    return m_climbDifficulty;
+  }
+
+  void SetSurfacePreference(float preference)
+  {
+    m_surfacePreference = preference;
+  }
+
+  float GetSurfacePreference() const
+  {
+    return m_surfacePreference;
+  }
+
+  double GetSurfacePenalty(RoadGeometry const & road) const
+  {
+    auto highwayType = road.GetHighwayType();
+    if (!highwayType)
+      return 1.0;
+
+    // Always read the latest settings to get user preferences
+    routing::BicycleRoutingProfile profile = routing::BicycleRoutingProfile::LoadFromSettings();
+    float surfacePreference = profile.GetSurfacePreference();
+
+    double penalty = 1.0;
+    switch (*highwayType)
+    {
+    case HighwayType::HighwayTrack:
+      // Tracks are often unpaved
+      penalty = 1.0 + (1.0 - surfacePreference) * 2.0; // 1.0 to 3.0
+      break;
+    case HighwayType::HighwayPath:
+      // Paths are usually unpaved
+      penalty = 1.0 + (1.0 - surfacePreference) * 1.5; // 1.0 to 2.5
+      break;
+    case HighwayType::HighwayBridleway:
+      // Bridleways can be unpaved
+      penalty = 1.0 + (1.0 - surfacePreference) * 1.0; // 1.0 to 2.0
+      break;
+    default:
+      penalty = 1.0;
+      break;
+    }
+    return penalty;
+  }
 
   // EdgeEstimator overrides:
   double GetUTurnPenalty(Purpose /* purpose */) const override { return 20.0 /* seconds */; }
@@ -312,10 +387,17 @@ public:
   double CalcSegmentWeight(Segment const & segment, RoadGeometry const & road, Purpose purpose,
                            time_t arrivalTime) const override
   {
+    double surfacePenalty = GetSurfacePenalty(road);
+
+    // Always read the latest settings for climb difficulty
+    routing::BicycleRoutingProfile profile = routing::BicycleRoutingProfile::LoadFromSettings();
+    float climbDifficulty = profile.GetClimbDifficulty();
+    double maxSpeed = GetMaxWeightSpeedMpS();
+
     return CalcClimbSegment(purpose, segment, road,
-                            [purpose, this](double speedMpS, double tangent, geometry::Altitude altitude)
+                            [purpose, surfacePenalty, climbDifficulty, maxSpeed](double speedMpS, double tangent, geometry::Altitude altitude)
     {
-      auto const factor = GetBicycleClimbPenalty(purpose, tangent, altitude);
+      auto const factor = GetBicycleClimbPenalty(purpose, tangent, altitude, climbDifficulty);
       ASSERT_GREATER(factor, 0.0, ());
 
       /// @todo Take out "bad" bicycle road (path, track, footway, ...) check into BicycleModel?
@@ -340,9 +422,16 @@ public:
       else
         speedMpS /= factor;
 
-      return std::min(speedMpS, GetMaxWeightSpeedMpS());
+      // Apply surface penalty (lower speed for unpaved roads when user prefers paved)
+      speedMpS /= surfacePenalty;
+
+      return std::min(speedMpS, maxSpeed);
     });
   }
+
+private:
+  float m_climbDifficulty;
+  float m_surfacePreference;
 };
 
 // CarEstimator ------------------------------------------------------------------------------------
@@ -447,5 +536,17 @@ std::shared_ptr<EdgeEstimator> EdgeEstimator::Create(VehicleType vehicleType,
 {
   return Create(vehicleType, vehicleModel.GetMaxWeightSpeed(), vehicleModel.GetOffroadSpeed(), trafficStash,
                 dataSourcePtr, numMwmIds);
+}
+
+// static
+std::shared_ptr<EdgeEstimator> EdgeEstimator::CreateBicycle(VehicleModelInterface const & vehicleModel,
+                                                           std::shared_ptr<TrafficStash> trafficStash,
+                                                           DataSource * dataSourcePtr,
+                                                           std::shared_ptr<NumMwmIds> numMwmIds,
+                                                           BicycleRoutingProfile const & profile)
+{
+  return std::make_shared<BicycleEstimator>(vehicleModel.GetMaxWeightSpeed(),
+                                            vehicleModel.GetOffroadSpeed(),
+                                            profile);
 }
 }  // namespace routing

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "routing/bicycle_routing_profile.hpp"
 #include "routing/segment.hpp"
 #include "routing/vehicle_mask.hpp"
 
@@ -59,6 +60,12 @@ public:
                                                std::shared_ptr<TrafficStash> trafficStash, DataSource * dataSourcePtr,
                                                std::shared_ptr<NumMwmIds> numMwmIds);
 
+  static std::shared_ptr<EdgeEstimator> CreateBicycle(VehicleModelInterface const & vehicleModel,
+                                                      std::shared_ptr<TrafficStash> trafficStash,
+                                                      DataSource * dataSourcePtr,
+                                                      std::shared_ptr<NumMwmIds> numMwmIds,
+                                                      BicycleRoutingProfile const & profile);
+
 private:
   double const m_maxWeightSpeedMpS;
   SpeedKMpH const m_offroadSpeedKMpH;
@@ -73,7 +80,8 @@ private:
 };
 
 double GetPedestrianClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM);
-double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM);
+double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM,
+                              float climbDifficulty = 0.5f);
 double GetCarClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM);
 
 }  // namespace routing

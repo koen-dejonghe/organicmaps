@@ -2,6 +2,7 @@
 
 #include "routing/base/astar_progress.hpp"
 
+#include "routing/bicycle_routing_profile.hpp"
 #include "routing/car_directions.hpp"
 #include "routing/fake_ending.hpp"
 #include "routing/index_graph.hpp"
@@ -247,9 +248,12 @@ IndexRouter::IndexRouter(VehicleType vehicleType, bool loadAltitudes,
                     ? IRoadGraph::Mode::IgnoreOnewayTag
                     : IRoadGraph::Mode::ObeyOnewayTag,
                 m_vehicleModelFactory)
-  , m_estimator(EdgeEstimator::Create(m_vehicleType, CalcMaxSpeed(*m_numMwmIds, *m_vehicleModelFactory, m_vehicleType),
-                                      CalcOffroadSpeed(*m_vehicleModelFactory), m_trafficStash, &dataSource,
-                                      m_numMwmIds))
+  , m_estimator(vehicleType == VehicleType::Bicycle
+                    ? EdgeEstimator::CreateBicycle(*m_vehicleModelFactory->GetVehicleModel(), m_trafficStash, &dataSource,
+                                                   m_numMwmIds, BicycleRoutingProfile::LoadFromSettings())
+                    : EdgeEstimator::Create(m_vehicleType, CalcMaxSpeed(*m_numMwmIds, *m_vehicleModelFactory, m_vehicleType),
+                                           CalcOffroadSpeed(*m_vehicleModelFactory), m_trafficStash, &dataSource,
+                                           m_numMwmIds))
   , m_directionsEngine(CreateDirectionsEngine(m_vehicleType, m_numMwmIds, m_dataSource))
   , m_countryParentNameGetterFn(countryParentNameGetterFn)
 {

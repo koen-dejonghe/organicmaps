@@ -43,6 +43,7 @@ set(SRC
   app/organicmaps/sdk/routing/RouteRecommendationType.hpp
   app/organicmaps/sdk/routing/RoutingInfo.hpp
   app/organicmaps/sdk/routing/RoutingOptions.cpp
+  app/organicmaps/sdk/routing/BicycleRoutingProfile.cpp
   app/organicmaps/sdk/routing/TransitRouteInfo.hpp
   app/organicmaps/sdk/routing/TransitStepInfo.hpp
   app/organicmaps/sdk/ChoosePositionMode.cpp
@@ -118,9 +119,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   map
   # ge0
   # tracking
-  # routing
+  routing
   # traffic
-  # routing_common
+  routing_common
   # drape_frontend
   # shaders
   # search

@@ -243,6 +243,8 @@ public class Framework
 
   public static native void nativeSetRoutingLoadPointsListener(@NonNull RoutingLoadPointsListener listener);
 
+  public static native void nativeSetBicycleRoutingProfile(float surfacePreference, float climbDifficulty);
+
   public static native void nativeShowCountry(String countryId, boolean zoomToDownloadButton);
 
   public static void addRoutePoint(RouteMarkData point)
